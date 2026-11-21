@@ -41,17 +41,11 @@ jobs:
           cache: 'pip'
           cache-dependency-path: scripts/requirements.txt
 
-      - name: Install Everystreet Dependencies
+      - name: Install ride parser dependencies
         run: pip install -r scripts/requirements.txt
 
-      - name: Generate everystreet coverage map
-        run: python scripts/everystreet.py --gpx-dir GPX_OUT --blog-dir . --out-dir . --no-blog coverage
-
-      - name: Copy everystreet stats to site data
-        run: cp stats.json _data/everystreet.json
-
       - name: Parse GPX into rides data
-        run: python scripts/gpx_to_rides.py --gpx-dir GPX_OUT --out _data/rides.json
+        run: python scripts/gpx_to_rides.py --gpx-dir GPX_OUT --out _data/rides.json --map-out assets/rides-map.json
 
       - name: Build Complete Site
         run: npm run build

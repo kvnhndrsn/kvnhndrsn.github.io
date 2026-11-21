@@ -11,6 +11,7 @@ trace for inline SVG route icons).
 
 import argparse
 import json
+import math
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -18,7 +19,7 @@ from zoneinfo import ZoneInfo
 import gpxpy.gpx
 
 LOCAL_TZ = ZoneInfo("America/Regina")
-MAX_TRACE_POINTS = 3000
+MAX_TRACE_POINTS = 400
 
 
 def local_datetime(spot_time):
@@ -40,6 +41,47 @@ def simplify(points, n=MAX_TRACE_POINTS):
         return points
     step = (len(points) - 1) / (n - 1)
     return [points[int(i * step)] for i in range(n)]
+
+
+def map_track(points, tol_m=12.0):
+    """Douglas-Peucker track for the /cycling/ map, as [lon, lat] pairs.
+
+    The table icons use a fixed-size trace; the map needs real geometry, so
+    keep enough detail to follow streets at city zoom without shipping every
+    raw GPS fix. Tolerance is in metres, so the result is zoom-independent.
+    """
+    if len(points) < 3:
+        return [[round(p.longitude, 5), round(p.latitude, 5)] for p in points]
+
+    kx = M_PER_DEG * math.cos(math.radians(points[0].latitude))
+    xy = [(p.longitude * kx, p.latitude * M_PER_DEG) for p in points]
+
+    keep = [False] * len(xy)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(xy) - 1)]
+    while stack:
+        a, b = stack.pop()
+        ax, ay = xy[a]
+        dx, dy = xy[b][0] - ax, xy[b][1] - ay
+        seg2 = dx * dx + dy * dy
+        best, best_i = 0.0, -1
+        for i in range(a + 1, b):
+            px, py = xy[i]
+            if seg2 == 0:
+                d = math.hypot(px - ax, py - ay)
+            else:
+                t = ((px - ax) * dx + (py - ay) * dy) / seg2
+                t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+                d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+            if d > best:
+                best, best_i = d, i
+        if best_i > -1 and best > tol_m:
+            keep[best_i] = True
+            stack.append((a, best_i))
+            stack.append((best_i, b))
+
+    return [[round(points[i].longitude, 5), round(points[i].latitude, 5)]
+            for i, k in enumerate(keep) if k]
 
 
 M_PER_DEG = 111320.0
@@ -67,7 +109,6 @@ def max_speed_with_point(points):
     between two GPS fixes, so this replicates it instead of chasing jitter.
     Returns (speed_kmh, [lat, lon]) of the midpoint of the fastest segment.
     """
-    import math
     segments = []
     for p1, p2 in zip(points, points[1:]):
         if p1.time is None or p2.time is None:
@@ -151,7 +192,7 @@ def ride_from_file(fp):
     gpx = gpxpy.parse(open(fp, encoding="utf-8", errors="ignore"))
     pts = all_points(gpx)
     if len(pts) < 2:
-        return None
+        return None, None
 
     start = local_datetime(pts[0].time)
     distance_km = gpx.length_2d() / 1000.0
@@ -161,7 +202,8 @@ def ride_from_file(fp):
     max_speed_kmh, max_speed_point = max_speed_with_point(pts)
     pace_min_km = (moving_time_s / 60.0 / distance_km) if (moving_time_s and distance_km) else None
 
-    trace = [[round(p.latitude, 6), round(p.longitude, 6)]
+    # Traces only feed the 100x100 route icons, so 1 m precision is plenty.
+    trace = [[round(p.latitude, 5), round(p.longitude, 5)]
              for p in simplify(pts)]
 
     return {
@@ -175,33 +217,66 @@ def ride_from_file(fp):
         "pace_min_km": round(pace_min_km, 1) if pace_min_km else None,
         "elevation_gain_m": round(elevation_gain(pts), 1),
         "trace": trace,
-    }
+    }, map_track(pts)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--gpx-dir", type=Path, default=Path("GPX_OUT"))
     ap.add_argument("--out", type=Path, default=Path("_data/rides.json"))
+    ap.add_argument("--map-out", type=Path,
+                    default=Path("assets/rides-map.json"),
+                    help="track geometry for the /cycling/ map")
     args = ap.parse_args()
 
-    rides = []
+    rides, tracks = [], []
     for fp in sorted(args.gpx_dir.glob("*.gpx")):
         try:
-            ride = ride_from_file(fp)
+            ride, track = ride_from_file(fp)
         except Exception as e:
             print(f"  skipping {fp.name}: {e}")
             continue
         if ride:
             rides.append(ride)
+            tracks.append(track)
 
-    rides.sort(key=lambda r: r["date"] or "", reverse=True)
-    payload = {
-        "generated": datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M"),
-        "rides": rides,
-    }
+    order = sorted(range(len(rides)), key=lambda i: rides[i]["date"] or "",
+                   reverse=True)
+    rides = [rides[i] for i in order]
+    tracks = [tracks[i] for i in order]
+
+    generated = datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M")
+    payload = {"generated": generated, "rides": rides}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2) + "\n")
     print(f"wrote {len(rides)} rides -> {args.out}")
+
+    # Same order as _data/rides.json, so a table row's data-ride-idx and the
+    # map feature's idx refer to the same ride.
+    # Bright, high-chroma ride colours: they sit on top of a dark casing
+    # layer so they stay legible over any basemap.
+    RIDE_COLORS = [
+        "#a78bfa", "#60a5fa", "#22d3ee", "#34d399", "#fbbf24",
+        "#f87171", "#f472b6", "#c084fc", "#818cf8", "#2dd4bf",
+        "#4ade80", "#facc15", "#fb7185", "#e879f9", "#8b5cf6",
+    ]
+    map_rides = []
+    for idx, (ride, track) in enumerate(zip(rides, tracks)):
+        map_rides.append({
+            "idx": idx,
+            "date": ride["date"],
+            "distance_km": ride["distance_km"],
+            "avg_speed_kmh": ride["avg_speed_kmh"],
+            "elevation_gain_m": ride["elevation_gain_m"],
+            "color": RIDE_COLORS[idx % len(RIDE_COLORS)],
+            "coords": track,
+        })
+    args.map_out.parent.mkdir(parents=True, exist_ok=True)
+    args.map_out.write_text(
+        json.dumps({"generated": generated, "rides": map_rides},
+                   separators=(",", ":")) + "\n"
+    )
+    print(f"wrote map tracks -> {args.map_out}")
 
 
 if __name__ == "__main__":

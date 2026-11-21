@@ -6,4 +6,3 @@ _drafts/
 # .eleventyignore
 node_modules/
 _site/
-everystreet/map.html

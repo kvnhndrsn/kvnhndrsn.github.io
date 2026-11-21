@@ -13,36 +13,19 @@ title: Cycling
 
 {% rideSummary rides.rides %}
 
-<h2 class="section-title" id="everystreet">
-    <span>#everystreet — Regina, SK</span>
-    {% everystreetThumb %}
-    <a class="map-link" href="/everystreet/map.html" target="_blank" rel="noopener">Open&nbsp;↗</a>
-</h2>
-<div class="everystreet-map">
-    <div class="map-toolbar" id="map-toolbar"></div>
-    <div id="map" class="maplibre-map"></div>
+<h2 class="section-title" id="map">Rides map</h2>
+<div class="map-toolbar" id="map-years">
+  <button type="button" class="year-btn active" id="map-all">All rides</button>
+  <div class="map-style" id="map-style">
+    <button type="button" class="map-style-btn" id="map-style-btn" aria-haspopup="listbox" aria-expanded="false">
+      <span id="map-style-label">Dark</span>
+      <svg class="map-style-caret" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>
+    </button>
+    <ul class="map-style-menu" id="map-style-menu" role="listbox" aria-label="Map style"></ul>
+  </div>
+  <span class="map-status" id="map-status">Loading rides&hellip;</span>
 </div>
-<p class="everystreet-attribution">
-    Street data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> &middot; coverage via <a href="https://osmnx.readthedocs.io/" target="_blank" rel="noopener">OSMnx</a> &middot; #everystreet
-</p>
-<div class="everystreet-mini">
-    <div class="ring">
-        <svg class="ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="ring-bg" cx="60" cy="60" r="52"/>
-            <circle class="ring-fg" cx="60" cy="60" r="52" pathLength="100" style="stroke-dasharray: {{ everystreet.pct_complete }} 100"/>
-        </svg>
-        <div class="ring-center">
-            <strong>{{ everystreet.pct_complete }}%</strong>
-            <span>complete</span>
-        </div>
-    </div>
-    <div class="everystreet-stats">
-        <div><span class="stat-label">Ridden</span><strong>{{ everystreet.ridden_km }} km</strong></div>
-        <div><span class="stat-label">Missing</span><strong>{{ everystreet.missing_km }} km</strong></div>
-        <div><span class="stat-label">Total</span><strong>{{ everystreet.total_km }} km</strong></div>
-        <div><span class="stat-label">Rides</span><strong>{{ everystreet.rides }}</strong></div>
-    </div>
-</div>
+<div id="rides-map" class="rides-map"></div>
 
 <h2 class="section-title" id="rides">Rides</h2>
 {% yearFilter rides.rides %}
@@ -51,8 +34,6 @@ title: Cycling
 <h2 class="section-title">Activity heatmap</h2>
 {% heatmap rides.rides %}
 
-{% ridesData rides.rides %}
-
 <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script defer src="/assets/map.js"></script>
 <script defer src="/assets/cycling.js"></script>
+<script defer src="/assets/cycling-map.js"></script>
