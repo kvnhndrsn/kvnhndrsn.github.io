@@ -50,6 +50,16 @@ jobs:
       - name: Build Complete Site
         run: npm run build
 
+      # NekoWeb is deployed first: it is the host that is actually configured,
+      # and the Pages steps below fail until a Pages site exists for the repo.
+      - name: Deploy to NekoWeb
+        uses: indiefellas/deploy2nekoweb@main
+        with:
+          nekoweb-api-key: ${{ secrets.NEKOWEB_API_KEY }}
+          nekoweb-domain: 'kevin.nekoweb.org'
+          nekoweb-username: 'kevin'
+          directory: '_site'
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
@@ -61,11 +71,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Deploy to NekoWeb
-        uses: indiefellas/deploy2nekoweb@main
-        with:
-          nekoweb-api-key: ${{ secrets.NEKOWEB_API_KEY }}
-          nekoweb-domain: 'kevin.nekoweb.org'
-          nekoweb-username: 'kevin'
-          directory: '_site'
