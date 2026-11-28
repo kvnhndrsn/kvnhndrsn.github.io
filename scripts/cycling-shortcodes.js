@@ -91,48 +91,37 @@ function rideTable(rides) {
       );
     })
     .join("");
-  return `<table class="ride-table" id="ride-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  return (
+    `<table class="ride-table" id="ride-table"><thead><tr>${head}</tr></thead>` +
+    `<tbody>${body}</tbody>${rideTotals(rides)}</table>`
+  );
 }
 
-function rideSummary(rides) {
-  const totals = rides.reduce(
+function rideTotals(rides) {
+  const t = rides.reduce(
     (acc, r) => ({
       km: acc.km + r.distance_km,
-      time: acc.time + r.moving_time_s,
+      sec: acc.sec + r.moving_time_s,
       elev: acc.elev + r.elevation_gain_m,
-      rides: acc.rides + 1,
+      max: Math.max(acc.max, r.max_speed_kmh || 0),
     }),
-    { km: 0, time: 0, elev: 0, rides: 0 }
+    { km: 0, sec: 0, elev: 0, max: 0 }
   );
-  const cards = [
-    ["Distance", "km", totals.km.toFixed(0)],
-    ["Rides", "", String(totals.rides)],
-    ["Moving time", "hr", (totals.time / 3600).toFixed(1)],
-    ["Elevation", "m", String(Math.round(totals.elev))],
-  ]
-    .map(
-      ([label, unit, value]) =>
-        `<div class="stat-card"><span class="stat-val">${value}<small>${unit}</small></span><span class="stat-label">${label}</span></div>`
-    )
-    .join("");
-
-  const byYear = new Map();
-  for (const r of rides) {
-    const y = (r.date || "").slice(0, 4);
-    if (!byYear.has(y)) byYear.set(y, []);
-    byYear.get(y).push(r);
-  }
-  const rows = [...byYear.keys()]
-    .sort()
-    .reverse()
-    .map((y) => {
-      const list = byYear.get(y);
-      const km = list.reduce((a, r) => a + r.distance_km, 0);
-      return `<span class="year-stat"><strong>${y}</strong> ${km.toFixed(0)} km &middot; ${list.length} ride${list.length === 1 ? "" : "s"}</span>`;
-    })
-    .join("");
-
-  return `<div class="summary-stats">${cards}</div><div class="year-summary">${rows}</div>`;
+  const n = rides.length;
+  const speed = t.sec ? (t.km / (t.sec / 3600)).toFixed(1) : "&mdash;";
+  const pace = t.km ? (t.sec / 60 / t.km).toFixed(1) : "&mdash;";
+  return (
+    `<tfoot><tr class="ride-totals">` +
+    `<td class="c-total">Total &middot; ${n} ride${n === 1 ? "" : "s"}</td>` +
+    `<td><span data-total="dist">${Math.round(t.km)}</span><span class="u">km</span></td>` +
+    `<td><span data-total="elev">${Math.round(t.elev)}</span><span class="u">m</span></td>` +
+    `<td><span data-total="speed">${speed}</span><span class="u">km/h</span></td>` +
+    `<td><span data-total="maxspeed">${t.max ? t.max.toFixed(1) : "&mdash;"}</span><span class="u">km/h</span></td>` +
+    `<td><span data-total="pace">${pace}</span><span class="u">min/km</span></td>` +
+    `<td class="c-route"></td>` +
+    `<td><span data-total="time">${(t.sec / 3600).toFixed(1)}</span><span class="u">hr</span></td>` +
+    `</tr></tfoot>`
+  );
 }
 
 function yearFilter(rides) {
@@ -142,10 +131,26 @@ function yearFilter(rides) {
     .filter(Boolean)
     .sort()
     .reverse();
-  const buttons = ["Total", ...years]
+
+  /* Each chip is the year plus what that year added up to, so the per-year
+     breakdown sits on the control that selects the year. */
+  const summary = (list) => {
+    const km = list.reduce((a, r) => a + r.distance_km, 0);
+    return `${Math.round(km).toLocaleString("en-US")} km &middot; ${list.length} ride${list.length === 1 ? "" : "s"}`;
+  };
+  const buttons = [
+    ["Total", rides],
+    ...years.map((y) => [
+      y,
+      rides.filter((r) => (r.date || "").slice(0, 4) === y),
+    ]),
+  ]
     .map(
-      (y) =>
-        `<button type="button" class="year-btn${y === "Total" ? " active" : ""}" data-year="${y}">${y}</button>`
+      ([label, list]) =>
+        `<button type="button" class="year-btn${label === "Total" ? " active" : ""}" data-year="${label}">` +
+        `<span class="year-btn-year">${label}</span>` +
+        `<span class="year-btn-stats">${summary(list)}</span>` +
+        `</button>`
     )
     .join("");
   return `<div class="year-filter" id="year-filter">${buttons}</div>`;
@@ -202,7 +207,6 @@ function heatmap(rides) {
 module.exports = {
   rideTraceIcon,
   rideTable,
-  rideSummary,
   yearFilter,
   heatmap,
 };

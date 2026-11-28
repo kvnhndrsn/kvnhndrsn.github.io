@@ -20,55 +20,6 @@
   gap: 0.6rem;
 }
 
-/* Summary cards */
-.summary-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.8rem;
-  margin: 1rem 0 0.5rem;
-}
-
-.stat-card {
-  background: var(--bar-bg, rgba(10, 10, 10, 0.45));
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 0.8rem 1rem;
-}
-
-.stat-val {
-  font-size: 1.35rem;
-  font-weight: 700;
-  display: block;
-  line-height: 1.1;
-}
-
-.stat-val small {
-  font-size: 0.7rem;
-  opacity: 0.6;
-  margin-left: 4px;
-  font-weight: 400;
-}
-
-.stat-label {
-  font-size: 0.72rem;
-  opacity: 0.65;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.year-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  opacity: 0.75;
-  font-size: 0.9rem;
-  margin: 0.5rem 0 0;
-}
-
-.year-summary strong {
-  color: var(--text-color);
-}
-
 /* Year filter chips */
 .year-filter {
   display: flex;
@@ -96,6 +47,29 @@
 .year-btn.active {
   border-color: var(--text-color);
   opacity: 1;
+}
+
+/* Year chips carry their own totals, so the per-year breakdown reads as part
+   of the filter instead of a separate summary block. */
+#year-filter .year-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 14px;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.year-btn-year {
+  font-variant-numeric: tabular-nums;
+}
+
+.year-btn-stats {
+  font-size: 0.68rem;
+  opacity: 0.6;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Ride table */
@@ -160,6 +134,22 @@
 
 .ride-table .c-route {
   width: 1.6rem;
+}
+
+/* Footer totals: the same columns, summed over the visible rows. */
+.ride-table tfoot td {
+  border-top: 1px solid var(--border-color);
+  border-bottom: none;
+  padding-top: 0.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ride-table tfoot .c-total {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.75;
 }
 
 .ride-table .ride-empty {

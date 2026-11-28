@@ -39,6 +39,43 @@
     });
   }
 
+  /* The table's footer total follows whatever the year filter is showing,
+     so the numbers never claim more than the rows above them. */
+  function updateTotals() {
+    if (!table || !table.tFoot) return;
+    var km = 0;
+    var sec = 0;
+    var elev = 0;
+    var top = 0;
+    var n = 0;
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (r) {
+      if (r.style.display === "none") return;
+      n++;
+      km += parseFloat(r.cells[1].dataset.value) || 0;
+      elev += parseFloat(r.cells[2].dataset.value) || 0;
+      top = Math.max(top, parseFloat(r.cells[4].dataset.value) || 0);
+      sec += parseFloat(r.cells[7].dataset.value) || 0;
+    });
+
+    function set(key, value) {
+      var el = table.tFoot.querySelector('[data-total="' + key + '"]');
+      if (el) el.textContent = value;
+    }
+    set("dist", Math.round(km).toLocaleString());
+    set("elev", Math.round(elev).toLocaleString());
+    set("speed", sec ? (km / (sec / 3600)).toFixed(1) : "\u2014");
+    set("maxspeed", top ? top.toFixed(1) : "\u2014");
+    set("pace", km ? (sec / 60 / km).toFixed(1) : "\u2014");
+    set("time", (sec / 3600).toFixed(1));
+
+    var label = table.tFoot.querySelector(".c-total");
+    if (label) {
+      var active = yearFilter && yearFilter.querySelector(".year-btn.active");
+      var scope = !active || active.dataset.year === "Total" ? "Total" : active.dataset.year;
+      label.textContent = scope + " \u00b7 " + n + " ride" + (n === 1 ? "" : "s");
+    }
+  }
+
   function initYearFilter() {
     if (!yearFilter || !table) return;
     yearFilter.addEventListener("click", function (e) {
@@ -55,6 +92,7 @@
         r.style.display =
           year === "Total" || r.dataset.year === year ? "" : "none";
       });
+      updateTotals();
     });
   }
 
@@ -75,4 +113,8 @@
   initSort();
   initYearFilter();
   initHeatmap();
+  updateTotals();
+
+  /* The map's year chips filter the same rows, so it announces them too. */
+  document.addEventListener("rides:filter", updateTotals);
 })();

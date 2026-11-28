@@ -56,7 +56,7 @@
 
   /* Every track is the same colour and a single thin stroke, no casing. The
      selected ride is the only one drawn, so it just reads slightly bolder. */
-  var RIDE_COLOR = "#39d353";
+  var RIDE_COLOR = "#38bdf8";
 
   var LINE_WIDTH = [
     "interpolate", ["linear"], ["zoom"],
@@ -527,6 +527,8 @@
       var y = (tr.dataset.date || "").slice(0, 4);
       tr.style.display = year === "all" || y === year ? "" : "none";
     });
+    /* cycling.js keeps the table footer totals in sync with the visible rows. */
+    document.dispatchEvent(new CustomEvent("rides:filter"));
   }
 
   function syncTableHighlight() {
