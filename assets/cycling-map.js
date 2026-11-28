@@ -6,7 +6,8 @@
  * Views:
  *   All rides        every track at once, fitted to their full extent
  *   2026 / 2025 ...  only that year's tracks, fitted to that year's extent
- *   one ride         picked from a map line, a table row or a heatmap day
+ *   one ride         only that track is drawn, picked from a map line, a
+ *                    table row or a heatmap day
  */
 (function () {
   "use strict";
@@ -53,32 +54,21 @@
     },
   ];
 
-  var DIM_COLOR = "#5b6472";
-  var CASING_COLOR = "#000";
+  /* Every track is the same colour and a single thin stroke, no casing. The
+     selected ride is the only one drawn, so it just reads slightly bolder. */
+  var RIDE_COLOR = "#39d353";
 
   var LINE_WIDTH = [
     "interpolate", ["linear"], ["zoom"],
-    10, 1.8,
-    14, 3.4,
-    17, 5.2
-  ];
-  var CASING_WIDTH = [
-    "interpolate", ["linear"], ["zoom"],
-    10, 3.4,
-    14, 6.4,
-    17, 9.6
+    10, 1.2,
+    14, 2.2,
+    17, 3.4
   ];
   var SELECTED_WIDTH = [
     "interpolate", ["linear"], ["zoom"],
-    10, 2.6,
-    14, 4.8,
-    17, 6.6
-  ];
-  var SELECTED_CASING = [
-    "interpolate", ["linear"], ["zoom"],
-    10, 4.6,
-    14, 7.8,
-    17, 11
+    10, 1.9,
+    14, 3.4,
+    17, 4.8
   ];
 
   var map = null;
@@ -86,9 +76,8 @@
   var selected = null;
   var year = "all";
   var basemap = "dark";
-  var styleToken = 0;
-  var styleReady = false;
   var dataReady = false;
+  var fitted = false;
 
   function setStatus(text) {
     var el = document.getElementById("map-status");
@@ -116,10 +105,11 @@
     );
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
-    map.on("load", function () {
-      styleReady = true;
-      maybeAddRides();
-    });
+    /* A basemap swap throws every source and layer away. Re-install the rides
+       when the new style finishes loading, and again on idle to cover a swap
+       that was still in flight when style.load fired. */
+    map.on("style.load", ensureRides);
+    map.on("idle", ensureRides);
 
     /* Map-level handlers (rather than layer-scoped ones) so they survive a
        basemap swap, which throws every source and layer away. */
@@ -142,7 +132,8 @@
       .then(function (data) {
         rides = (data && data.rides) || [];
         dataReady = true;
-        maybeAddRides();
+        buildYearChips();
+        ensureRides();
       })
       .catch(function () {
         setStatus("Ride map data unavailable.");
@@ -152,19 +143,23 @@
     bindUi();
   }
 
-  function maybeAddRides() {
-    if (!styleReady || !dataReady) return;
+  /* Safe to call at any time: it repairs the ride layers when they are
+     missing (which is what a basemap swap leaves behind) and otherwise just
+     re-applies the current view. */
+  function ensureRides() {
+    if (!map || !dataReady) return;
     if (!rides.length) {
       setStatus("No rides yet.");
       return;
     }
 
+    if (map.getSource("rides") && map.getLayer("rides")) {
+      applyFilter();
+      paintSelection();
+      return;
+    }
+
     addRideLayers();
-    buildYearChips();
-    applyYear();
-    fitAll();
-    syncChips();
-    refreshStatus();
   }
 
   function addRideLayers(attempt) {
@@ -181,14 +176,10 @@
     }
   }
 
-  /* A dark casing under every line makes the ride colours read crisply on
-     any basemap and keeps overlapping rides from merging into one blob. */
   function installRideLayers() {
     if (!map) return;
 
-    ["rides", "rides-casing"].forEach(function (id) {
-      if (map.getLayer(id)) map.removeLayer(id);
-    });
+    if (map.getLayer("rides")) map.removeLayer("rides");
     if (map.getSource("rides")) map.removeSource("rides");
 
     map.addSource("rides", {
@@ -200,7 +191,6 @@
             type: "Feature",
             properties: {
               idx: r.idx,
-              color: r.color,
               year: (r.date || "").slice(0, 4),
             },
             geometry: { type: "LineString", coordinates: r.coords },
@@ -210,37 +200,32 @@
     });
 
     map.addLayer({
-      id: "rides-casing",
-      type: "line",
-      source: "rides",
-      layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": CASING_COLOR,
-        "line-width": CASING_WIDTH,
-        "line-opacity": 0.55,
-      },
-    });
-
-    map.addLayer({
       id: "rides",
       type: "line",
       source: "rides",
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
-        "line-color": ["get", "color"],
+        "line-color": RIDE_COLOR,
         "line-width": LINE_WIDTH,
-        "line-opacity": 0.96,
+        "line-opacity": 0.9,
       },
     });
 
     /* If the new style was still installing its own layers when we added
        ours, we can end up underneath a solid background layer. Force the
        rides to the top of the stack. */
-    map.moveLayer("rides-casing");
     map.moveLayer("rides");
 
-    applyYear();
+    applyFilter();
     paintSelection();
+
+    /* Frame the rides once, on the first successful install. */
+    if (!fitted) {
+      fitted = true;
+      fitAll();
+    }
+    syncChips();
+    refreshStatus();
   }
 
   /* ── Basemap styles ─────────────────────────────────────── */
@@ -274,41 +259,11 @@
     basemap = bm.key;
     syncStyleMenu();
 
-    /* A newer pick supersedes any style load still in flight. */
-    var token = ++styleToken;
+    /* setStyle() replaces the whole style; the rides come back from the
+       style.load/idle handlers in start(). Guessing here at whether the new
+       style was ready yet is what used to leave the tracks invisible on the
+       light and OSM basemaps until you swapped back and forth. */
     map.setStyle(styleSpecFor(bm));
-    waitForStyle(bm, function () {
-      if (token === styleToken) addRideLayers();
-    });
-  }
-
-  /* setStyle() replaces the whole style. Redraw only once the new style has
-     finished loading, otherwise our layers land underneath the basemap's own
-     layers. `style.load` is the reliable signal; the poll covers the case
-     where it has already fired or never arrives. */
-  function waitForStyle(bm, cb) {
-    var sentinel = bm.vector ? "openmaptiles" : "basemap-raster";
-    var done = false;
-
-    function run() {
-      if (done) return;
-      done = true;
-      cb();
-    }
-
-    map.once("style.load", run);
-
-    var tries = 0;
-    var timer = setInterval(function () {
-      tries++;
-      var style = map.getStyle();
-      if (map.isStyleLoaded() && style && style.sources && style.sources[sentinel]) {
-        clearInterval(timer);
-        run();
-      } else if (tries > 400) {
-        clearInterval(timer); /* ~20s safety timeout */
-      }
-    }, 50);
   }
 
   function buildStyleMenu() {
@@ -415,14 +370,19 @@
     /* The table's reset button is labelled "Total", not "all". */
     year = !next || next === "Total" ? "all" : next;
 
-    applyYear();
-    if (selected !== null) {
-      var r = byIdx(selected);
-      if (year !== "all" && r && (r.date || "").slice(0, 4) !== year) {
-        selected = null;
-        paintSelection();
-      }
+    /* Drop a selection the new year no longer contains. */
+    var r = selected === null ? null : byIdx(selected);
+    if (
+      selected !== null &&
+      year !== "all" &&
+      r &&
+      (r.date || "").slice(0, 4) !== year
+    ) {
+      selected = null;
     }
+
+    applyFilter();
+    paintSelection();
     /* Fit to whatever the new view contains: the whole year, or everything. */
     fitAll();
     syncChips();
@@ -431,12 +391,20 @@
     refreshStatus();
   }
 
-  function applyYear() {
-    if (!map || !map.getLayer("rides")) return;
-    map.setFilter(
-      "rides",
-      year === "all" ? null : ["==", ["get", "year"], year]
-    );
+  /* One filter for both ride layers: the selected ride on its own, or the
+     chosen year, or everything. Keeping the other rides out of the render
+     entirely is what makes the picked track easy to follow. */
+  function applyFilter() {
+    if (!map) return;
+    var filter;
+    if (selected !== null) {
+      filter = ["==", ["get", "idx"], selected];
+    } else if (year === "all") {
+      filter = null;
+    } else {
+      filter = ["==", ["get", "year"], year];
+    }
+    if (map.getLayer("rides")) map.setFilter("rides", filter);
   }
 
   function visibleRides() {
@@ -462,6 +430,7 @@
       setYear("all");
     }
 
+    applyFilter();
     paintSelection();
     syncTableHighlight();
     refreshStatus();
@@ -482,6 +451,7 @@
   function clearSelection() {
     if (selected === null) return;
     selected = null;
+    applyFilter();
     paintSelection();
     syncTableHighlight();
     refreshStatus();
@@ -495,30 +465,15 @@
     return null;
   }
 
+  /* Only the selected ride is drawn (see applyFilter), so it just needs to
+     read as the focus: full opacity and a slightly wider stroke. */
   function paintSelection() {
     if (!map || !map.getLayer("rides")) return;
-    if (selected === null) {
-      map.setPaintProperty("rides", "line-color", ["get", "color"]);
-      map.setPaintProperty("rides", "line-opacity", 0.96);
-      map.setPaintProperty("rides", "line-width", LINE_WIDTH);
-      map.setPaintProperty("rides-casing", "line-opacity", 0.55);
-      map.setPaintProperty("rides-casing", "line-width", CASING_WIDTH);
-      return;
-    }
-    var isSel = ["==", ["get", "idx"], selected];
-    map.setPaintProperty("rides", "line-color", [
-      "case", isSel, ["get", "color"], DIM_COLOR
-    ]);
-    map.setPaintProperty("rides", "line-opacity", ["case", isSel, 1, 0.14]);
-    map.setPaintProperty("rides", "line-width", [
-      "case", isSel, SELECTED_WIDTH, 1.3
-    ]);
-    map.setPaintProperty("rides-casing", "line-opacity", [
-      "case", isSel, 0.6, 0.05
-    ]);
-    map.setPaintProperty("rides-casing", "line-width", [
-      "case", isSel, SELECTED_CASING, 1.9
-    ]);
+    var on = selected !== null;
+
+    map.setPaintProperty("rides", "line-color", RIDE_COLOR);
+    map.setPaintProperty("rides", "line-opacity", on ? 1 : 0.9);
+    map.setPaintProperty("rides", "line-width", on ? SELECTED_WIDTH : LINE_WIDTH);
   }
 
   /* ── Helpers ────────────────────────────────────────────── */
