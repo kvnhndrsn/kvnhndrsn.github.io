@@ -39,7 +39,6 @@ module.exports = function(eleventyConfig) {
     eleventyConfig.addPassthroughCopy('config/*.gif');
     eleventyConfig.addPassthroughCopy('projects/*.webp');
     eleventyConfig.addPassthroughCopy('timelapses/*.webm');
-    eleventyConfig.addPassthroughCopy('media/**/*.csv');
     eleventyConfig.addPassthroughCopy('.nojekyll');
     eleventyConfig.setUseGitIgnore(false);
 

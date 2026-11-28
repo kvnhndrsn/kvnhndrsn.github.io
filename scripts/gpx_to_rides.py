@@ -43,7 +43,7 @@ def simplify(points, n=MAX_TRACE_POINTS):
     return [points[int(i * step)] for i in range(n)]
 
 
-def map_track(points, tol_m=12.0):
+def map_track(points, tol_m=3.0):
     """Douglas-Peucker track for the /cycling/ map, as [lon, lat] pairs.
 
     The table icons use a fixed-size trace; the map needs real geometry, so
@@ -253,13 +253,6 @@ def main():
 
     # Same order as _data/rides.json, so a table row's data-ride-idx and the
     # map feature's idx refer to the same ride.
-    # Bright, high-chroma ride colours: they sit on top of a dark casing
-    # layer so they stay legible over any basemap.
-    RIDE_COLORS = [
-        "#a78bfa", "#60a5fa", "#22d3ee", "#34d399", "#fbbf24",
-        "#f87171", "#f472b6", "#c084fc", "#818cf8", "#2dd4bf",
-        "#4ade80", "#facc15", "#fb7185", "#e879f9", "#8b5cf6",
-    ]
     map_rides = []
     for idx, (ride, track) in enumerate(zip(rides, tracks)):
         map_rides.append({
@@ -268,7 +261,6 @@ def main():
             "distance_km": ride["distance_km"],
             "avg_speed_kmh": ride["avg_speed_kmh"],
             "elevation_gain_m": ride["elevation_gain_m"],
-            "color": RIDE_COLORS[idx % len(RIDE_COLORS)],
             "coords": track,
         })
     args.map_out.parent.mkdir(parents=True, exist_ok=True)
