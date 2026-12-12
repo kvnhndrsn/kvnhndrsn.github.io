@@ -19,7 +19,9 @@ from zoneinfo import ZoneInfo
 import gpxpy.gpx
 
 LOCAL_TZ = ZoneInfo("America/Regina")
-MAX_TRACE_POINTS = 400
+# The trace only feeds a 44px route icon in the table, so 80 points is already
+# more detail than the icon can show and keeps the page HTML small.
+MAX_TRACE_POINTS = 80
 
 
 def local_datetime(spot_time):

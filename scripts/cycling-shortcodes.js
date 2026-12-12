@@ -54,17 +54,19 @@ function rideTable(rides) {
   const head = cols
     .map(([label, key]) =>
       key
-        ? `<th class="sortable" data-sort="${key}"${
+        ? `<th scope="col" class="sortable" data-sort="${key}" aria-sort="none" tabindex="0"${
             key === "date" ? ' data-default="desc"' : ""
           }>${label}</th>`
-        : `<th class="sort-none">${label}</th>`
+        : `<th scope="col" class="sort-none">${label}</th>`
     )
     .join("");
 
   if (!rides.length) {
     return (
-      `<table class="ride-table" id="ride-table"><thead><tr>${head}</tr></thead>` +
-      `<tbody><tr><td colspan="8" class="ride-empty">No rides yet &mdash; drop GPX files into GPX_OUT/.</td></tr></tbody></table>`
+      `<div class="ride-table-wrap">` +
+      `<table class="ride-table" id="ride-table" aria-label="Rides"><thead><tr>${head}</tr></thead>` +
+      `<tbody><tr><td colspan="8" class="ride-empty">No rides yet &mdash; drop GPX files into GPX_OUT/.</td></tr></tbody></table>` +
+      `</div>`
     );
   }
 
@@ -91,9 +93,13 @@ function rideTable(rides) {
       );
     })
     .join("");
+  /* Eight columns never fit a phone, so the table scrolls on its own instead
+     of widening the whole page. */
   return (
-    `<table class="ride-table" id="ride-table"><thead><tr>${head}</tr></thead>` +
-    `<tbody>${body}</tbody>${rideTotals(rides)}</table>`
+    `<div class="ride-table-wrap">` +
+    `<table class="ride-table" id="ride-table" aria-label="Rides"><thead><tr>${head}</tr></thead>` +
+    `<tbody>${body}</tbody>${rideTotals(rides)}</table>` +
+    `</div>`
   );
 }
 

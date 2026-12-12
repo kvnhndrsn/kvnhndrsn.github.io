@@ -6,35 +6,45 @@
 
   function initSort() {
     if (!table) return;
+
+    function sortBy(th) {
+      var key = th.dataset.sort;
+      var dir;
+      if (th.classList.contains("sorted-asc")) dir = "desc";
+      else if (th.classList.contains("sorted-desc")) dir = "asc";
+      else dir = th.dataset.default || "asc";
+
+      table.querySelectorAll("th.sortable").forEach(function (h) {
+        h.classList.remove("sorted-asc", "sorted-desc");
+        h.setAttribute("aria-sort", "none");
+      });
+      th.classList.add("sorted-" + dir);
+      th.setAttribute("aria-sort", dir === "asc" ? "ascending" : "descending");
+
+      var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+      var idx = th.cellIndex;
+      rows.sort(function (a, b) {
+        var av = a.cells[idx].dataset.value || "";
+        var bv = b.cells[idx].dataset.value || "";
+        var cmp =
+          key === "date"
+            ? av.localeCompare(bv)
+            : parseFloat(av) - parseFloat(bv);
+        return dir === "desc" ? -cmp : cmp;
+      });
+      rows.forEach(function (r) {
+        table.tBodies[0].appendChild(r);
+      });
+    }
+
     table.querySelectorAll("th.sortable").forEach(function (th) {
       th.addEventListener("click", function () {
-        var key = th.dataset.sort;
-        var dir;
-        if (th.classList.contains("sorted-asc")) dir = "desc";
-        else if (th.classList.contains("sorted-desc")) dir = "asc";
-        else dir = th.dataset.default || "asc";
-
-        table
-          .querySelectorAll("th.sortable")
-          .forEach(function (h) {
-            h.classList.remove("sorted-asc", "sorted-desc");
-          });
-        th.classList.add("sorted-" + dir);
-
-        var rows = Array.prototype.slice.call(table.tBodies[0].rows);
-        var idx = th.cellIndex;
-        rows.sort(function (a, b) {
-          var av = a.cells[idx].dataset.value || "";
-          var bv = b.cells[idx].dataset.value || "";
-          var cmp =
-            key === "date"
-              ? av.localeCompare(bv)
-              : parseFloat(av) - parseFloat(bv);
-          return dir === "desc" ? -cmp : cmp;
-        });
-        rows.forEach(function (r) {
-          table.tBodies[0].appendChild(r);
-        });
+        sortBy(th);
+      });
+      th.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        sortBy(th);
       });
     });
   }
@@ -78,6 +88,7 @@
 
   function initYearFilter() {
     if (!yearFilter || !table) return;
+    /* Chips carry their own totals, so a quick look never needs the table. */
     yearFilter.addEventListener("click", function (e) {
       var btn = e.target.closest(".year-btn");
       if (!btn) return;

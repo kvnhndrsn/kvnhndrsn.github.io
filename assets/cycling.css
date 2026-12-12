@@ -73,10 +73,30 @@
 }
 
 /* Ride table */
+/* Eight columns cannot fit a phone, so the table scrolls on its own and the
+   rest of the page keeps its width. */
+.ride-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .ride-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.95rem;
+}
+
+/* Only shown on narrow screens, where the table cannot fit. */
+.table-hint {
+  display: none;
+  font-size: 0.75rem;
+  opacity: 0.6;
+  margin: 0 0 0.5rem;
+}
+
+.ride-table th.sortable:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: -2px;
 }
 
 .ride-table th {
@@ -377,5 +397,18 @@
 
   .rides-map {
     height: 380px;
+  }
+
+  .table-hint {
+    display: block;
+  }
+
+  .ride-table {
+    font-size: 0.85rem;
+  }
+
+  .ride-table th,
+  .ride-table td {
+    padding: 0.35rem 0.45rem;
   }
 }

@@ -13,6 +13,8 @@
   "use strict";
 
   var container = document.getElementById("rides-map");
+  /* The map is the page's centrepiece; keep it in reach when a link points
+     at a ride from further down the page. */
   if (!container) return;
   if (!window.maplibregl) {
     setStatus("Map library failed to load.");
@@ -496,10 +498,7 @@
   }
 
   function scrollToMap() {
-    var title = document.getElementById("map") || container;
-    if (title && title.scrollIntoView) {
-      title.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    container.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function syncChips() {

@@ -4,23 +4,27 @@ on:
   push:
     branches:
       - main
+    # These files never reach the built site, so a docs-only push needs no
+    # build or deploy.
+    paths-ignore:
+      - README.md
+      - LICENSE
+      - CONTRIBUTING.md
+      - .github/**
   workflow_dispatch:
 
+# Read-only by default. Only the Pages deploy job gets write access.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 10
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -50,15 +54,14 @@ jobs:
       - name: Build Complete Site
         run: npm run build
 
-      # NekoWeb is deployed first: it is the host that is actually configured,
-      # and the Pages steps below fail until a Pages site exists for the repo.
-      - name: Deploy to NekoWeb
-        uses: indiefellas/deploy2nekoweb@main
+      # Build once, deploy twice: both deploy jobs below use this output, so a
+      # retry of one host never rebuilds the site.
+      - name: Upload site for deploy jobs
+        uses: actions/upload-artifact@v4
         with:
-          nekoweb-api-key: ${{ secrets.NEKOWEB_API_KEY }}
-          nekoweb-domain: 'kevin.nekoweb.org'
-          nekoweb-username: 'kevin'
-          directory: '_site'
+          name: site
+          path: _site
+          retention-days: 1
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -68,6 +71,40 @@ jobs:
         with:
           path: ./_site
 
+  # The two hosts deploy as separate jobs: a broken NekoWeb key or a Pages
+  # outage no longer stops the other site from going live.
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  deploy-nekoweb:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download site
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: _site
+
+      # Pinned to v1.0.1. This third-party action runs with the repo token, so
+      # it must not follow @main. Update the SHA and the version together.
+      - name: Deploy to NekoWeb
+        uses: indiefellas/deploy2nekoweb@143fee495be60339b53595023bab68794ca535fa # v1.0.1
+        with:
+          nekoweb-api-key: ${{ secrets.NEKOWEB_API_KEY }}
+          nekoweb-domain: 'kevin.nekoweb.org'
+          nekoweb-username: 'kevin'
+          directory: '_site'
